@@ -15,6 +15,7 @@
 #SBATCH -A r02320
 
 module load python/3.12.4
+set -eo pipefail          # a failing step fails the job, so later steps do not start
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK

@@ -109,7 +109,10 @@ def main():
     for fy, grp in ro.groupby("first_year"):
         sub = ap[ap.author.isin(set(grp.author))]
         emb = sub[sub.row >= 0]
-        V = E.get(emb.row.values)
+        V, okv = E.get(emb.row.values)
+        if not okv.all():
+            log(f"  cohort {fy}: dropping {(~okv).sum():,} papers with broken embeddings")
+        emb, V = emb[okv], V[okv]
         vpos = pd.Series(np.arange(len(emb)), index=emb.index)
         n_rows = 0
         for a in C.CAREER_AGES:

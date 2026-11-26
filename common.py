@@ -62,13 +62,19 @@ class Embeddings:
         return np.where(hit, self.order[pos], -1)
 
     def get(self, rows):
-        """Normalised float32 vectors for the given rows (read in sorted order)."""
+        """Normalised float32 vectors for the given rows (read in sorted order), and a mask
+        of usable rows. Rows with NaN/inf or all zeros (broken embeddings) are set to 0 and
+        flagged False, so callers can drop them instead of averaging NaNs into centroids."""
         rows = np.asarray(rows)
         o = np.argsort(rows)
         V = np.empty((len(rows), self.X.shape[1]), dtype=np.float32)
         V[o] = self.X[rows[o]]
-        V /= np.linalg.norm(V, axis=1, keepdims=True) + 1e-12
-        return V
+        ok = np.isfinite(V).all(axis=1)
+        V[~ok] = 0
+        n = np.linalg.norm(V, axis=1)
+        ok &= n > 0
+        V[ok] /= n[ok, None]
+        return V, ok
 
 
 def unit(v):

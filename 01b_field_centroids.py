@@ -27,13 +27,16 @@ def main():
     nd, ny, dim = len(C.DISCIPLINES), len(years), E.X.shape[1]
     S = np.zeros((nd, ny, dim))
     N = np.zeros((nd, ny), dtype=np.int64)
+    bad = 0
     for i, ch in enumerate(read_papers([C.COL_PAPER, C.COL_YEAR_T, C.COL_FIELDS_T])):
         ch = ch.dropna(subset=["fields"])
         ch = ch[(ch.year >= C.YEAR_MIN) & (ch.year <= C.YEAR_MAX)]
         r = E.rows(ch.paper.values)
         ok = r >= 0
         ch, r = ch[ok], r[ok]
-        V = E.get(r)
+        V, okv = E.get(r)
+        bad += int((~okv).sum())
+        ch, V = ch[okv], V[okv]
         yi = (ch.year.values - C.YEAR_MIN).astype(np.int64)
         for d, name in enumerate(C.DISCIPLINES):
             m = ch.fields.str.contains(rf"(?:^|{C.LIST_SEP}){name}(?:{C.LIST_SEP}|$)", regex=True).values
@@ -43,6 +46,7 @@ def main():
             S[d] += M @ V[m]
             N[d] += np.bincount(yi[m], minlength=ny)
         log(f"  chunk {i + 1}: {N.sum():,} paper-field rows")
+    log(f"skipped {bad:,} papers with broken (NaN/inf/zero) embeddings")
     np.savez(C.FIELD_CENTROIDS, sums=S, counts=N, years=years, disciplines=np.array(C.DISCIPLINES))
     log(f"saved {C.FIELD_CENTROIDS}")
     log("papers per discipline: " + ", ".join(f"{d}={n:,}" for d, n in zip(C.DISCIPLINES, N.sum(1))))
