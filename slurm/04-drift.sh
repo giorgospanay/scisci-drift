@@ -11,7 +11,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=64G
-#SBATCH --time=0-12:00:00
+#SBATCH --time=1-12:00:00
 #SBATCH -A r02320
 
 module load python/3.12.4

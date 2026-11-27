@@ -96,6 +96,20 @@ CAREER_AGES="3 6 9 12" FROM=4 bash slurm/submit_all.sh # new ages, reusing the s
 - `SKIP_WORKS=1` saves a day, but drops the true-first-year check, and impact then uses all citations.
 - Any setting in `config.py` can be overridden the same way (`N_PER_COHORT`, `MIN_PAPERS_WINDOW`, `COHORT_MIN`, …).
 
+All other disciplines (steps 2–5, one parallel chain per discipline):
+
+```bash
+bash slurm/submit_other_disciplines.sh            # Math Physics Biology Sociology Economics Linguistics
+```
+
+Cross-discipline comparison, run locally on the downloaded `results/`:
+
+```bash
+python compare_disciplines.py results --metric d_centroid_k --age 8
+```
+
+This tests every pair of disciplines at each career age, with Holm-adjusted KS p-values. It also produces the home → destination transition table and the impact gradient per discipline, with tables and figures D1–D5 in `figures/disciplines/`.
+
 Plotting locally after downloading `results/`:
 
 ```bash

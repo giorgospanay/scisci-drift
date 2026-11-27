@@ -61,14 +61,33 @@ class Embeddings:
         hit = self.sorted_ids[pos] == p
         return np.where(hit, self.order[pos], -1)
 
+    def preload(self, rows, block=500_000):
+        """Read the given rows into memory with one sequential pass over the file.
+        Random row reads from a memmap on scratch are very slow (one seek per paper);
+        reading contiguous blocks and keeping only the needed rows is much faster."""
+        need = np.unique(np.asarray(rows)[np.asarray(rows) >= 0])
+        cache = np.empty((len(need), self.X.shape[1]), dtype=self.X.dtype)
+        n_blocks = (len(self.X) + block - 1) // block
+        for b in range(n_blocks):
+            lo, hi = b * block, min((b + 1) * block, len(self.X))
+            i0, i1 = np.searchsorted(need, [lo, hi])
+            if i1 > i0:
+                cache[i0:i1] = np.asarray(self.X[lo:hi])[need[i0:i1] - lo]
+            if (b + 1) % 10 == 0 or b + 1 == n_blocks:
+                log(f"  preload: {hi:,}/{len(self.X):,} rows scanned, {i1:,}/{len(need):,} kept")
+        self.cache_rows, self.cache = need, cache
+
     def get(self, rows):
         """Normalised float32 vectors for the given rows (read in sorted order), and a mask
         of usable rows. Rows with NaN/inf or all zeros (broken embeddings) are set to 0 and
         flagged False, so callers can drop them instead of averaging NaNs into centroids."""
         rows = np.asarray(rows)
-        o = np.argsort(rows)
         V = np.empty((len(rows), self.X.shape[1]), dtype=np.float32)
-        V[o] = self.X[rows[o]]
+        if getattr(self, "cache", None) is not None:
+            V[:] = self.cache[np.searchsorted(self.cache_rows, rows)]
+        else:
+            o = np.argsort(rows)
+            V[o] = self.X[rows[o]]
         ok = np.isfinite(V).all(axis=1)
         V[~ok] = 0
         n = np.linalg.norm(V, axis=1)

@@ -3,13 +3,17 @@ Local plots from the downloaded results (no cluster needed).
 
     python plot_drift.py RESULTS_DIR [--disc CS] [--metric d_centroid] [--out figures]
 
+Figures have no titles (add captions in the paper).
+
 RESULTS_DIR is the downloaded `results/` folder (one subfolder per discipline).
 Figures:
   1_hist_by_age        distribution of the metric at each career age (all cohorts pooled)
   2_median_cohort_age  median per cohort x career age
   3_impact             median by impact decile, one line per career age
   4_baselines          the metric next to its baselines, per career age
-  5_crossing           share of authors whose "after" centroid is nearest another discipline
+  5_crossing           share moving out: before centroid nearest DISC, after nearest another discipline
+  7_impact_raw_vs_k    impact gradient with and without the productivity control
+  8_destinations       which discipline the after centroid is nearest to, by career age
   6_disciplines        median by career age for every discipline found in RESULTS_DIR
 """
 import argparse
@@ -65,8 +69,6 @@ def hist_by_age(R, m, out, disc):
     ax.set_xlim(0, hi)
     ax.set_xlabel(f"{LABEL[m]} (cosine)")
     ax.set_ylabel("density")
-    ax.set_title(f"{disc}: {LABEL[m]} between [t−2, t] and [t+1, t+3], t = first year + age",
-                 loc="left", color=TEXT, fontsize=10)
     ax.legend(title="career age", ncols=2)
     save(fig, out, f"1_hist_by_age_{m}")
 
@@ -81,7 +83,6 @@ def median_cohort_age(R, m, out, disc):
     ax.grid(False)
     ax.set_xlabel("career age a")
     ax.set_ylabel("cohort (first year)")
-    ax.set_title(f"{disc}: median {LABEL[m]}", loc="left", color=TEXT, fontsize=10)
     fig.colorbar(im, ax=ax, shrink=0.6, label="median")
     save(fig, out, f"2_median_cohort_age_{m}")
 
@@ -96,7 +97,6 @@ def impact(R, m, out, disc):
     ax.set_xticks(range(1, int(q.impact_q.max()) + 1))
     ax.set_xlabel("impact decile within cohort × age (citations up to t; 1 = lowest)")
     ax.set_ylabel(f"median {LABEL[m]}")
-    ax.set_title(f"{disc}: is impact linked to moving?", loc="left", color=TEXT, fontsize=10)
     ax.legend(title="career age", ncols=2)
     save(fig, out, f"3_impact_{m}")
 
@@ -115,14 +115,15 @@ def baselines(R, m, out, disc):
     ax.set_xlabel("career age a")
     ax.set_ylabel("cosine distance (median, IQR band)")
     ax.set_ylim(bottom=0)
-    ax.set_title(f"{disc}: {LABEL[m]} against baselines", loc="left", color=TEXT, fontsize=10)
-    ax.legend(loc="upper left")
+    ax.legend(ncols=2, loc="upper center", bbox_to_anchor=(0.5, -0.18))
     save(fig, out, f"4_baselines_{m}")
 
 
 def crossing(R, out, disc):
     c = pd.read_csv(R / "crossing.csv").query("first_year == 0 and impact_q > 0")
-    p = c.pivot(index="impact_q", columns="a", values="left_by_centroid")
+    # moved = before centroid nearest DISC, after centroid nearest another discipline.
+    # ("left_by_centroid" alone is mostly authors already nearest another field before t.)
+    p = c.pivot(index="impact_q", columns="a", values="moved_by_centroid")
     fig, ax = plt.subplots(figsize=(5.5, 4.5))
     im = ax.imshow(p.values, aspect="auto", cmap=SEQ, origin="lower")
     for i in range(p.shape[0]):
@@ -135,10 +136,42 @@ def crossing(R, out, disc):
     ax.grid(False)
     ax.set_xlabel("career age a")
     ax.set_ylabel("impact decile (1 = lowest)")
-    ax.set_title(f"{disc}: share whose after-window centroid\nis nearest another discipline",
-                 loc="left", color=TEXT, fontsize=10)
     fig.colorbar(im, ax=ax, shrink=0.7)
     save(fig, out, "5_crossing")
+
+
+def impact_raw_vs_k(R, out, disc):
+    q = pd.read_csv(R / "quantiles.csv").query("impact_q > 0 and first_year == 0")
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+    for ax, m in zip(axes, ["d_centroid", "d_centroid_k"]):
+        g0 = q[q.metric == m]
+        ages = sorted(g0.a.unique())
+        for a, c in zip(ages, ramp(len(ages))):
+            g = g0[g0.a == a].sort_values("impact_q")
+            ax.plot(g.impact_q, g["median"], color=c, lw=2, marker="o", ms=4, label=f"age {a}")
+        ax.set_xticks(range(1, 11))
+        ax.set_xlabel("impact decile (1 = lowest)")
+        ax.set_ylabel(f"median {LABEL[m]}")
+        ax.text(-0.12, 1.02, "(a)" if m == "d_centroid" else "(b)",
+                transform=ax.transAxes, color=TEXT, fontsize=11, fontweight="bold")
+    axes[0].legend(title="career age", ncols=2)
+    save(fig, out, "7_impact_raw_vs_k")
+
+
+def destinations(R, out, disc):
+    d = pd.read_csv(R / "destinations.csv")
+    d["share"] = d.n / d.groupby("a").n.transform("sum")
+    p = d.pivot(index="a", columns="nearest_after", values="share")
+    p = p[p.mean().sort_values(ascending=False).index]
+    fig, ax = plt.subplots(figsize=(7, 4))
+    for (name, s), c in zip(p.items(), CAT):
+        ax.plot(p.index, s, color=c, lw=2, marker="o", ms=4, label=name)
+    ax.set_xticks(p.index)
+    ax.set_xlabel("career age a")
+    ax.set_ylabel("share of authors nearest another field")
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    ax.legend(ncols=3, loc="upper center", bbox_to_anchor=(0.5, -0.18))
+    save(fig, out, "8_destinations")
 
 
 def disciplines(root, m, out):
@@ -154,7 +187,6 @@ def disciplines(root, m, out):
             ax.text(g.a.iloc[-1] + 0.3, g["median"].iloc[-1], d.name, color=TEXT2, va="center", fontsize=8)
     ax.set_xlabel("career age a")
     ax.set_ylabel(f"median {LABEL[m]}")
-    ax.set_title("Disciplines compared (all cohorts pooled)", loc="left", color=TEXT, fontsize=10)
     ax.legend()
     save(fig, out, f"6_disciplines_{m}")
 
@@ -174,6 +206,8 @@ def main():
     impact(R, a.metric, out, a.disc)
     baselines(R, a.metric, out, a.disc)
     crossing(R, out, a.disc)
+    impact_raw_vs_k(R, out, a.disc)
+    destinations(R, out, a.disc)
     disciplines(a.results, a.metric, a.out)
 
 

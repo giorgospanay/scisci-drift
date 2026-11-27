@@ -34,7 +34,8 @@ Impact
   papers_to_t  papers published <= t
   impact_q     quantile (1 = lowest) of cites_to_t within cohort x a, N_QUANTILES bins
 
-Outputs (OUT_DIR): roster.parquet, drift.parquet
+Outputs (OUT_DIR): roster.parquet, drift_parts/cohort_<year>.parquet, drift.parquet
+A rerun skips cohorts whose part file exists (delete drift_parts/ to start over).
 """
 import sys
 
@@ -92,21 +93,28 @@ def field_centroid(fc, d, y0, y1):
 
 
 def main():
-    rng = np.random.default_rng(C.SEED)
     ro = roster()
+    parts = C.OUT_DIR / "drift_parts"          # one file per cohort, so a rerun resumes
+    parts.mkdir(exist_ok=True)
+    todo = [fy for fy in sorted(ro.first_year.unique()) if not (parts / f"cohort_{fy}.parquet").exists()]
+    if len(todo) < ro.first_year.nunique():
+        log(f"resuming: {ro.first_year.nunique() - len(todo)} cohorts already done, {len(todo)} to go")
     ap = pd.read_parquet(C.OUT_DIR / "author_papers.parquet")
     ap = ap[ap.author.isin(set(ro.author))].reset_index(drop=True)
     E = Embeddings()
     ap["row"] = E.rows(ap.paper.values)
     log(f"embedding coverage of the roster's papers: {(ap.row >= 0).mean():.1%}")
+    E.preload(ap.row.values[ap.author.isin(set(ro.author[ro.first_year.isin(todo)])).values])
     mode, cites = paper_citations(ap)
     log(f"impact mode: {mode}")
     F = field_fractions(ap.fields.fillna("")).values                        # n x n_disc
     di = C.DISCIPLINES.index(C.DISC)
     fc = dict(np.load(C.FIELD_CENTROIDS))
-    out = []
-
     for fy, grp in ro.groupby("first_year"):
+        if fy not in todo:
+            continue
+        rng = np.random.default_rng(C.SEED + int(fy))
+        out = []
         sub = ap[ap.author.isin(set(grp.author))]
         emb = sub[sub.row >= 0]
         V, okv = E.get(emb.row.values)
@@ -178,11 +186,13 @@ def main():
             df["impact_q"] = pd.qcut(r, min(C.N_QUANTILES, len(df)), labels=False) + 1
             out.append(df)
             n_rows += len(df)
+        part = pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+        part["discipline"] = C.DISC
+        part["impact_mode"] = mode
+        part.to_parquet(parts / f"cohort_{fy}.parquet", index=False)
         log(f"cohort {fy}: {len(grp):,} authors, {n_rows:,} author-age rows")
 
-    res = pd.concat(out, ignore_index=True)
-    res["discipline"] = C.DISC
-    res["impact_mode"] = mode
+    res = pd.concat([pd.read_parquet(p) for p in sorted(parts.glob("cohort_*.parquet"))], ignore_index=True)
     res.to_parquet(C.OUT_DIR / "drift.parquet", index=False)
     log(f"saved drift.parquet ({len(res):,} rows)")
 
