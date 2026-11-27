@@ -24,6 +24,7 @@ author's papers in **before = [t−2, t]** (this includes `t`) with their papers
 | 3 | `03_works_pass.py` | `DISC` | one pass over the works TSV: each author's true first year anywhere in OpenAlex, and citations by year |
 | 4 | `04_drift.py` | `DISC` | the first N authors per cohort that pass the true-first-year check; one row per author × a |
 | 5 | `05_summarize.py` | `DISC` | the CSVs in `results/<DISC>/` |
+| 6 | `06_typology.py` | `DISC` | interdisciplinary types per author × a (migrant, integrator, explorer, stayer), their shares and profiles |
 | local | `plot_drift.py` | any | figures from the downloaded `results/` |
 
 ### Columns in `drift.parquet`
@@ -61,6 +62,33 @@ author's papers in **before = [t−2, t]** (this includes `t`) with their papers
 | `cites_to_t` | citations received up to `t` by papers published up to `t` |
 | `impact_q` | decile of `cites_to_t` within cohort × a |
 
+**Interdisciplinarity**
+
+| Column | Meaning |
+|---|---|
+| `home_aff_{prev,before,after,next}` | similarity to the home field's centroid minus similarity to the closest other field, for the windows [t−5, t−3], [t−2, t], [t+1, t+3] and [t+4, t+6]. Above 0: closer to home; below 0: closer to another field. |
+| `gap_before`, `gap_after` | similarity gap between the two nearest fields. Small means the window sits between fields. |
+| `second_before`, `second_after` | the second-nearest field |
+| `field_div_before`, `field_div_after` | Blau diversity of the papers' discipline tags in the window |
+| `nearest_next`, `n_next` | nearest field and number of papers in the window after "after", used to check whether a move persists |
+
+**Types** (step 6; thresholds within discipline × cohort × a, `TYPE_Q` = 10 %)
+
+| Type | Definition |
+|---|---|
+| migrant | in the top 10% for movement toward another field (`toward_other = home_aff_before − home_aff_after`) and ends closer to another field |
+| integrator | in the 10% closest to the border between home and another field after t |
+| explorer | in the 10% broadest (`spread_after`) while still closest to home |
+| stayer | everyone else |
+
+Step 6 also adds three flags:
+
+| Flag | Meaning |
+|---|---|
+| `crossed` | closer to home before t and closer to another field after t, with no quantile involved |
+| `persistent` | a migrant who is still closer to another field in the next window |
+| `beyond_own_pace` | the move toward another field is larger than the author's own move one window earlier |
+
 ### Files in `results/<DISC>/`
 
 `impact_q = 0` and `first_year = 0` mean the row is pooled over all deciles or all cohorts.
@@ -76,6 +104,9 @@ author's papers in **before = [t−2, t]** (this includes `t`) with their papers
 | `crossing.csv`, `destinations.csv` | share of authors whose after window lies nearest another discipline, and which discipline |
 | `regression.txt` | regressions of `d_centroid` on age, cohort, decile, log number of papers and field drift: OLS (SE clustered by author) and median |
 | `drift.parquet` | the full author × a table |
+| `typology.parquet`, `typology_shares.csv` | type of each author × a, and the share of each type per cohort × a × impact decile |
+| `typology_profiles.csv` | the average profile of each type: papers, citations, breadth, tag shares. Use this to check that the types are meaningful. |
+| `interdisc_quantiles.csv` | quantiles of `toward_other`, `home_aff_after`, `gap_after` and `field_div_after` |
 
 ## Running
 
@@ -109,6 +140,12 @@ python compare_disciplines.py results --metric d_centroid_k --age 8
 ```
 
 This tests every pair of disciplines at each career age, with Holm-adjusted KS p-values. It also produces the home → destination transition table and the impact gradient per discipline, with tables and figures D1–D5 in `figures/disciplines/`.
+
+One large figure per question with all disciplines side by side (a 4 × 2 grid, with the legend in the last panel):
+
+```bash
+python plot_questions.py results --metric d_centroid_k     # Q1–Q5 in figures/questions/
+```
 
 Plotting locally after downloading `results/`:
 

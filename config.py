@@ -87,6 +87,9 @@ MAXK_DRAWS = 20             # averaged over this many draws (controls for produc
 IMPACT = _env("IMPACT", "by_t")
 N_QUANTILES = _env("N_QUANTILES", 10, int)   # deciles within cohort x a
 
+# ── INTERDISCIPLINARY TYPES (step 6) ─────────────────────────────────────────────
+TYPE_Q = _env("TYPE_Q", 0.10, float)   # top / bottom share within discipline x cohort x age
+
 # ── SUMMARIES ──────────────────────────────────────────────────────────────────
 HIST_BINS = 400
 HIST_MAX = 2.0              # cosine distance range; bins of 0.005

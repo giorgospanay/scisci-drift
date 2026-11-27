@@ -6,6 +6,7 @@
 #   SKIP_WORKS=1 bash slurm/submit_all.sh         # skip step 3 (no true-first-year check,
 #                                                 # impact = all citations instead of up to t)
 #   FROM=4 bash slurm/submit_all.sh               # start at step 4 (e.g. after changing CAREER_AGES)
+#   FROM=6 bash slurm/submit_all.sh               # only the interdisciplinary types (e.g. new TYPE_Q)
 #
 # Steps 1 and 1b are shared by all disciplines and skip themselves if their output exists.
 # Any config setting can be passed the same way, e.g. N_PER_COHORT=5000 bash slurm/submit_all.sh
@@ -37,6 +38,8 @@ for D in $DISCS; do
   fi
   DEP4=$(echo "$J1B $J2 $J3" | xargs | tr ' ' ':')
   [ "$FROM" -le 4 ] && J4=$(sub "$DEP4" $E -J drift-$D slurm/04-drift.sh)
-  J5=$(sub "$J4" $E -J summarize-$D slurm/05-summarize.sh)
-  echo "$D: sample=$J2 works-pass=$J3 drift=$J4 summarize=$J5"
+  J5=""
+  [ "$FROM" -le 5 ] && J5=$(sub "$J4" $E -J summarize-$D slurm/05-summarize.sh)
+  J6=$(sub "$J4" $E -J typology-$D slurm/06-typology.sh)
+  echo "$D: sample=$J2 works-pass=$J3 drift=$J4 summarize=$J5 typology=$J6"
 done
